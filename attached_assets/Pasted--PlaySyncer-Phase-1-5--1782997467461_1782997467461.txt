@@ -1,0 +1,90 @@
+# =====================================================================
+# PlaySyncer
+# Phase 1.5 — Inventory Core Domain Architecture (Concurrent Multi-Owner Model)
+# =====================================================================
+
+Act as a Principal Software Architect, Database Engineer, and DDD Specialist. We are hardening the entire backend infrastructure of "PlaySyncer" using Node.js, Express, TypeScript, and Drizzle ORM.
+
+--- ARCHITECTURAL MANIFESTO ---
+Do NOT optimize for development speed. Optimize strictly for long-term scalability, strict separation of concerns, and maximum maintainability. Think like a Senior Software Architect designing an enterprise-grade system expected to run for many years. Prefer clean architecture over quick, dirty implementations.
+
+DO NOT modify the UI, React components, or existing authentication layers. This phase is strictly BACKEND-ONLY, establishing a resilient domain layer that all future operational modules (Orders, WooCommerce sync, Ticketing) will depend upon.
+
+========================================================================
+1. DOMAIN SCHEMATIC & CONCURRENT MULTI-OWNER TABLES (Drizzle ORM)
+========================================================================
+Extend the existing PostgreSQL Drizzle schema. Move all domain-specific states into native PostgreSQL pgEnums.
+- account_status_enum: 'available', 'sold', 'disabled'
+- slot_type_enum: 'Z2', 'Z3'
+- platform_enum: 'PS4', 'PS5'
+- slot_status_enum: 'available', 'reserved', 'sold', 'disabled'
+- ownership_status_enum: 'ACTIVE', 'INACTIVE', 'REFUNDED', 'TRANSFERRED', 'CANCELLED'
+
+Refactor/Extend the database tables using snake_case naming conventions:
+
+A. accounts Table Fields:
+   - id (uuid, primary key)
+   - game_id (foreign key referencing games.id with ON DELETE RESTRICT)
+   - inventory_number (integer, sequential counter for accounts within that specific game e.g., 1, 2, 3... - CRITICAL for our Telegram-style UI view tracking)
+   - email (text, required), password (text, required), email_password (text, required)
+   - online_id (text, optional)
+   - family_management_email (text, optional), family_management_password (text, optional)
+   - backup_codes (jsonb, storing text arrays of active backup codes)
+   - birth_date (text, optional), notes (text, optional)
+   - status (account_status_enum, default 'available')
+   - created_at, updated_at
+
+B. account_slots Table Fields:
+   - id (uuid, primary key)
+   - account_id (foreign key referencing accounts.id with ON DELETE CASCADE)
+   - slot_type (slot_type_enum), platform (platform_enum)
+   - status (slot_status_enum, default 'available')
+   - created_at, updated_at
+   - INDEXES: Enforce a composite unique constraint on (account_id, slot_type, platform) for ultra-fast capacity inventory lookups. Add index on status.
+
+C. slot_customers Table Fields (Concurrent Shared Users Core):
+   - id (uuid, primary key)
+   - slot_id (foreign key referencing account_slots.id with ON DELETE CASCADE)
+   - phone_number (text, required), order_reference (text, optional), description (text, optional)
+   - status (ownership_status_enum, default 'ACTIVE')
+   - created_at
+   - CRITICAL BUSINESS RULE (PROPOSAL PAGE 5): A single capacity slot CAN have MULTIPLE active customers simultaneously (shared Z3 capacities can have multiple concurrent users assigned). Therefore, do NOT place any database constraints or partial indexes that limit a slot to only one active user. Multiple rows for the same slot_id can hold 'ACTIVE' status at the same time.
+   - INDEXES: Individual optimized indexes on [slot_id, status], [phone_number], and [order_reference] for instant fuzzy searching.
+
+D. account_histories Table Fields:
+   - id (uuid, primary key), account_id (foreign key referencing accounts.id with ON DELETE CASCADE), admin_name (text), action_details (text), created_at.
+
+========================================================================
+2. ARCHITECTURAL REFACTORING (LAYERS DIVISION)
+========================================================================
+Refactor the server directory codebase into clean, highly decoupled domain layers:
+`/server/repositories/` (Pure Database Operations Only)
+`/server/services/` (Strict Domain Business Rules Only)
+`/server/validators/` (TypeSafe Structural Assertions)
+
+A. Repository Layer:
+   - Implement GameRepository, AccountRepository, AccountSlotRepository, and SlotCustomerRepository as clean TypeScript classes encapsulating raw Drizzle queries. Repositories MUST NOT contain any business logic.
+
+B. Service Layer:
+   - Implement GameService, AccountService, SlotService, and CustomerService. 
+   - Core Business Rules to Enforce:
+     1. When fetching slot details, the Service layer must aggregate ALL customers with 'ACTIVE' status for that slot, preparing them to be cleanly formatted and separated by the " & " delimiter for future UI integration.
+     2. Disabled accounts are operationally frozen and CANNOT receive new customer allocations to any of their capacity sub-slots.
+     3. Reserved slots cannot change state to 'available' without an explicit release transaction.
+     4. Fully validate state transitions before firing repository updates.
+
+========================================================================
+3. DOMAIN VALIDATION (Zod Schemas)
+========================================================================
+Create standalone Zod validation schemas within `/server/validators/inventoryValidators.ts`:
+- createAccountSchema & updateAccountSchema.
+- createSlotSchema & updateSlotSchema.
+- assignCustomerSchema (Validate realistic Iranian mobile formats e.g., starting with 09, exactly 11 digits).
+
+========================================================================
+4. SEED HYDRATION & ARCHITECTURAL REFERENCE DOCUMENT
+========================================================================
+- Update seed.ts: Populate 5 games, each with 8-15 accounts containing sequential inventory_numbers. Map 2-4 slots per account. Crucially, hydrate shared slots (like Z3) with MULTIPLE concurrent 'ACTIVE' customers simultaneously, alongside historical 'INACTIVE' or 'REFUNDED' rows to rigorously test the concurrent multi-owner model.
+- Create an `INVENTORY_CORE.md` file in the project docs directory detailing the schema design, the ownership status lifecycle, and contracts for upcoming modules.
+
+Execute this backend-only architecture refactoring cleanly without generating placeholder or partial mock code. Ensure production-quality code.

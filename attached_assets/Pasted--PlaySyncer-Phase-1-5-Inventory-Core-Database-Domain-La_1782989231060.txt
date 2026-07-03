@@ -1,0 +1,465 @@
+# PlaySyncer – Phase 1.5
+## Inventory Core Database & Domain Layer
+
+Act as a Principal Backend Architect and Database Engineer.
+
+This project already contains:
+
+- React + Vite + TypeScript frontend
+- Express backend
+- Drizzle ORM
+- PostgreSQL
+- AUTH_BYPASS development mode
+- Dashboard
+- Games module
+- Base Admin system
+- Initial database
+
+DO NOT rebuild any existing code.
+
+DO NOT modify the UI.
+
+DO NOT touch authentication.
+
+DO NOT implement OTP, SMS, Orders, WooCommerce, Ticketing or Notifications.
+
+This phase is backend-only.
+
+The goal is to build a clean, scalable Inventory Domain that will become the foundation of the entire PlaySyncer platform.
+
+--------------------------------------------------
+OBJECTIVES
+--------------------------------------------------
+
+Create the complete Inventory Core.
+
+The Inventory Core consists of:
+
+Game
+↓
+
+Account
+↓
+
+AccountSlot
+↓
+
+SlotCustomer
+
+All future modules (Orders, WooCommerce, Delivery Engine, Reports, Ticketing, Audit Logs) MUST depend on this domain model.
+
+--------------------------------------------------
+DATABASE
+--------------------------------------------------
+
+Using Drizzle ORM, extend the existing schema.
+
+Create the following tables.
+
+--------------------------------------------------
+Account
+--------------------------------------------------
+
+Fields:
+
+id (UUID)
+
+gameId
+
+email
+
+password
+
+emailPassword
+
+onlineId
+
+familyManagementEmail
+
+familyManagementPassword
+
+backupCodes (JSON)
+
+birthDate
+
+notes
+
+status
+
+createdAt
+
+updatedAt
+
+Status enum:
+
+available
+
+sold
+
+disabled
+
+Relationships:
+
+One Game
+
+↓
+
+Many Accounts
+
+--------------------------------------------------
+AccountSlot
+--------------------------------------------------
+
+Fields:
+
+id
+
+accountId
+
+slotType
+
+platform
+
+status
+
+createdAt
+
+updatedAt
+
+slotType enum
+
+Z2
+
+Z3
+
+platform enum
+
+PS4
+
+PS5
+
+status enum
+
+available
+
+reserved
+
+sold
+
+disabled
+
+Relationship
+
+One Account
+
+↓
+
+Many Slots
+
+Create composite indexes:
+
+(accountId, slotType, platform)
+
+--------------------------------------------------
+SlotCustomer
+--------------------------------------------------
+
+Fields
+
+id
+
+slotId
+
+phoneNumber
+
+orderReference
+
+description
+
+isActive
+
+createdAt
+
+Relationship
+
+One Slot
+
+↓
+
+Many Customers over time
+
+Only one customer can be active.
+
+The database must enforce this business rule.
+
+--------------------------------------------------
+INDEXES
+--------------------------------------------------
+
+Review the whole schema.
+
+Add indexes wherever appropriate.
+
+Focus on:
+
+gameId
+
+accountId
+
+slotId
+
+phoneNumber
+
+status
+
+sortOrder
+
+createdAt
+
+Do NOT create unnecessary indexes.
+
+--------------------------------------------------
+FOREIGN KEYS
+--------------------------------------------------
+
+Every relation must have proper foreign keys.
+
+Configure proper ON DELETE behavior.
+
+Do NOT leave orphan records.
+
+--------------------------------------------------
+ENUMS
+--------------------------------------------------
+
+Move all status values into reusable Drizzle enums.
+
+Do not use raw strings.
+
+--------------------------------------------------
+MIGRATIONS
+--------------------------------------------------
+
+Generate proper migrations.
+
+Existing data must remain compatible.
+
+No destructive migration.
+
+--------------------------------------------------
+SEED
+--------------------------------------------------
+
+Update seed data.
+
+Populate:
+
+5 Games
+
+Each Game
+
+↓
+
+8-15 Accounts
+
+Each Account
+
+↓
+
+2-4 Slots
+
+Each Slot
+
+↓
+
+Historical Customers
+
+Current Active Customer
+
+Use realistic Persian phone numbers.
+
+Use realistic PlayStation account information.
+
+Create mixed states:
+
+Available
+
+Reserved
+
+Sold
+
+Disabled
+
+--------------------------------------------------
+REPOSITORY LAYER
+--------------------------------------------------
+
+Create Repository classes.
+
+GameRepository
+
+AccountRepository
+
+AccountSlotRepository
+
+SlotCustomerRepository
+
+Repositories must contain only database operations.
+
+No business logic.
+
+--------------------------------------------------
+SERVICE LAYER
+--------------------------------------------------
+
+Create Inventory Services.
+
+GameService
+
+AccountService
+
+SlotService
+
+CustomerService
+
+Business logic belongs ONLY here.
+
+Repositories must never contain business logic.
+
+--------------------------------------------------
+BUSINESS RULES
+--------------------------------------------------
+
+Implement the following rules.
+
+A Game owns multiple Accounts.
+
+An Account owns multiple Slots.
+
+A Slot owns multiple Customers historically.
+
+Only one customer may be active.
+
+Reserved slots cannot become available without explicit release.
+
+Disabled accounts cannot receive new customers.
+
+Sold slots cannot be reassigned.
+
+Validate all transitions.
+
+--------------------------------------------------
+VALIDATION
+--------------------------------------------------
+
+Use Zod.
+
+Create schemas for:
+
+Create Account
+
+Update Account
+
+Create Slot
+
+Update Slot
+
+Assign Customer
+
+Validation must exist before future API development.
+
+--------------------------------------------------
+PROJECT STRUCTURE
+--------------------------------------------------
+
+Refactor backend folders if needed.
+
+Example:
+
+server/
+
+db/
+
+repositories/
+
+services/
+
+validators/
+
+types/
+
+constants/
+
+Do not break existing modules.
+
+--------------------------------------------------
+DOCUMENTATION
+--------------------------------------------------
+
+Create:
+
+INVENTORY_CORE.md
+
+Explain:
+
+Database structure
+
+Relationships
+
+Business Rules
+
+Enums
+
+Indexes
+
+Repositories
+
+Services
+
+Future dependencies
+
+This document will be used during future phases.
+
+--------------------------------------------------
+IMPORTANT
+--------------------------------------------------
+
+DO NOT implement:
+
+UI
+
+React Components
+
+Accounts Page
+
+Slots Page
+
+Orders
+
+Tickets
+
+OTP
+
+SMS
+
+WooCommerce
+
+Push Engine
+
+Notifications
+
+Authentication
+
+--------------------------------------------------
+FINAL GOAL
+--------------------------------------------------
+
+After completing this phase the project must have a production-ready Inventory Domain.
+
+Future phases should only build on top of this foundation without changing the database architecture.
+
+The code must remain clean, modular, scalable and easy to maintain.
+
+Do not generate placeholder code.
+
+Implement production-quality architecture.

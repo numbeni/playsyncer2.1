@@ -1,0 +1,76 @@
+PHASE 1 — Foundation, Scalable Architecture, RTL Shell & Games Module
+
+Act as a Principal Full-Stack Software Architect and Senior UI/UX Engineer. We are initiating Phase 1 of "PlaySyncer", a centralized PlayStation account inventory web application.
+
+=========================================
+CRITICAL DEVELOPMENT PHILOSOPHY (INCREMENTAL & MODULAR)
+My development workflow is strictly INCREMENTAL, STEP-by-STEP, and PIECE-BY-PIECE. You must write highly decoupled, clean, and modular code. Every module, folder, database model, and utility function created today must act as an open-ended framework, perfectly prepared for future feature injections (such as Account Stacks, Telegram-style UI, Ticket Issue Tracking, and WooCommerce Webhooks) in later phases without requiring a rewrite of this core baseline. Heavily document all code blocks with inline comments explaining the architecture.
+
+=========================================
+UI/UX LOCALIZATION & RESPONSIVENESS PRINCIPLES
+1. Desktop-First but Fully Mobile-Optimized: The app is primarily designed for desktop power-users requiring high data density. However, EVERY single interface, component, and layout must be 100% fluid and responsive. Avoid horizontal scrolling entirely.
+2. Responsive Scale Breakpoints: The UI must natively scale and support viewports across 320px, 375px, 768px, 1024px, and 1440px. On mobile/tablet, data grids must stack safely and interactive components must remain highly touch-friendly.
+3. Native Persian RTL: The entire web application user interface must be strictly localized in Persian from Day 1. Enforce a global Right-to-Left text direction (dir="rtl") on the HTML root and integrate the 'Vazirmatn' font family as the primary typeface.
+
+=========================================
+SCOPE BOUNDARIES FOR THIS PHASE
+This phase ONLY establishes the system foundation, application shell, localization context, core database schema, auth bypass utility, game catalog endpoint, and dashboard widgets.
+DO NOT implement: OTP, SMS, Issue Tracking, Notifications, WooCommerce Integration, Store Connectors, Delivery Logic, Capacity/Slots Matrices, or Roles & Permissions. Create clean placeholders/stubs only where necessary.
+
+=========================================
+TECH STACK
+- Backend: Node.js, Express.js, TypeScript (Include standard @types devDependencies), PostgreSQL, Prisma ORM, express-session, connect-pg-simple.
+- Frontend: React, Vite, TypeScript, TailwindCSS.
+- Core Utilities: jalaali-js (for Solar Hijri Persian date conversions).
+
+=========================================
+AUTH BYPASS MECHANISM (FOR UNINTERRUPTED VIBE CODING)
+Create AUTH_BYPASS=true inside the server '.env' file.
+- Backend: When active, the protected route middleware must automatically inject a fully populated seeded SUPER_ADMIN session object (req.session.admin) into the request state, bypassing login screens.
+- Frontend: Completely skip any login/2FA barrier and route the layout context straight to the main dashboard. Keep the session architecture fully stateful (24-hour hard expiry backed by connect-pg-simple) so that disabling this flag later restores production 2FA instantly.
+
+=========================================
+DATABASE CORE (schema.prisma)
+Configure PostgreSQL natively using Prisma with optimal indexing:
+- Admin: id (cuid/uuid), email (unique), firstName, lastName, passwordHash, phone, role (Enum: SUPER_ADMIN, ADMIN), accessLevel (Int, nullable), canReceiveReports (Boolean, default false), isActive (Boolean, default true), createdAt, updatedAt.
+- OtpCode: id, adminId, code, expiresAt, used (Boolean, default false), createdAt.
+- ActivityLog: id, adminId, action, ipAddress, metadata (Json), createdAt.
+- Game: id, title (unique, indexed), imageUrl, isActive (Boolean, default true), sortOrder (Int, default 0), createdAt, updatedAt.
+
+=========================================
+DATA SEEDING (prisma/seed.js)
+Seed 1 SUPER_ADMIN with realistic Persian details (admin@playsyncer.ir / password hashed via bcrypt with 12 rounds).
+Seed 5 specific games with rectangular placeholder artwork URLs and standard sortOrder:
+1. EA SPORTS FC 25
+2. Call of Duty: Black Ops 6
+3. GTA V
+4. Marvel's Spider-Man 2
+5. Red Dead Redemption 2
+
+=========================================
+BACKEND API ENDPOINTS
+Create the following TypeScript controllers:
+- GET `/api/health`: Basic uptime confirmation.
+- GET `/api/admin/me`: Returns active session admin profile (masked data, omitting hashes).
+- GET `/api/games`: Returns games array (id, title, imageUrl, isActive, sortOrder) sorted by `sortOrder` ASC.
+
+=========================================
+WEB WEB-APPLICATION SHELL SYSTEM
+Create a clean, reactive layout matrix using TailwindCSS:
+
+1. Sidebar Component (Sidebar.tsx):
+   - Desktop: Fixed on the right, dark theme aesthetic, clean vertical nav menu. Persian text links: داشبورد، بازی‌ها، گزارش مشکل، پروفایل. Pinned bottom container: خروج.
+   - Mobile: Transitions smoothly into a full-screen mobile drawer triggered by an interactive topbar hamburger menu icon. Touch-dismissible.
+
+2. Topbar Component (Topbar.tsx):
+   - Spans horizontally. Displays Admin Name ("مدیر کل"), profile fallback avatar, a mock notification bell icon with an unread badge, and a functional Light/Dark Mode Toggle that persists the theme state via localStorage.
+
+3. Dashboard Component (Dashboard.tsx):
+   - Main workspace landing page. Renders a welcome banner, the current Persian Shamsi date calculated via jalaali-js, and responsive statistics summary cards (using mock values for now).
+
+4. Games Component (Games.tsx):
+   - Route `/games`. Features a responsive grid (mobile: 1 column, tablet: 2 columns, desktop: 4 columns). Each card maps a game image, title, and status badge based on `isActive`. Cards are clickable and navigate towards an empty route placeholder preparing for the future Phase 2 account stacks view.
+
+=========================================
+DELIVERABLES
+Generate a fully organized monorepo directory layout. Output complete production-ready source code files for the Prisma schema, migration setups, seed scripts, backend APIs, React components, and responsive grid layouts. The entire web application must launch cleanly and run immediately upon executing `npm install` followed by `npm run dev`. Let's build!

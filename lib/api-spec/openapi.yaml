@@ -1,0 +1,760 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: PlaySyncer API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: admin
+    description: Admin profile operations
+  - name: games
+    description: Game catalog operations
+  - name: accounts
+    description: Account inventory operations
+  - name: dashboard
+    description: Dashboard summary operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /admin/me:
+    get:
+      operationId: getAdminMe
+      tags: [admin]
+      summary: Get current admin profile
+      description: Returns the authenticated admin profile (masked, no hashes)
+      responses:
+        "200":
+          description: Admin profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProfile"
+        "401":
+          description: Unauthorized
+
+  /games:
+    get:
+      operationId: getGames
+      tags: [games]
+      summary: List all games
+      description: Returns all games sorted by sortOrder ASC
+      responses:
+        "200":
+          description: Games list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Game"
+
+  /games/{gameId}/accounts:
+    get:
+      operationId: getGameAccounts
+      tags: [accounts]
+      summary: Get all accounts for a game
+      description: Returns game metadata plus a deeply hydrated array of accounts with slots, active customers, historical customers, and history entries
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Game with accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameAccountsResponse"
+        "404":
+          description: Game not found
+
+  /accounts:
+    post:
+      operationId: createAccount
+      tags: [accounts]
+      summary: Create a new account
+      description: Creates a new PSN account in the inventory. inventoryNumber is auto-assigned as max+1 within the game.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+      responses:
+        "201":
+          description: Created account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDetail"
+        "400":
+          description: Validation error
+        "404":
+          description: Game not found
+        "409":
+          description: Concurrent inventoryNumber conflict (INVENTORY_NUMBER_CONFLICT) — retry the request
+
+  /accounts/{id}:
+    get:
+      operationId: getAccount
+      tags: [accounts]
+      summary: Get a single account with full detail
+      description: Returns one account deeply hydrated with slots, customers, and history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Account detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDetail"
+        "404":
+          description: Account not found
+
+    patch:
+      operationId: updateAccount
+      tags: [accounts]
+      summary: Update account fields
+      description: Partially updates a PSN account. gameId cannot be changed.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAccountRequest"
+      responses:
+        "200":
+          description: Updated account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDetail"
+        "400":
+          description: Validation error
+        "404":
+          description: Account not found
+
+  /accounts/{accountId}/slots:
+    post:
+      operationId: createSlot
+      tags: [accounts]
+      summary: Add a capacity slot to an account
+      description: Creates a new slot (Z2/Z3 × PS4/PS5) on the account. The composite unique constraint prevents duplicate (slotType, platform) pairs per account.
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSlotRequest"
+      responses:
+        "201":
+          description: Created slot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSlot"
+        "400":
+          description: Validation error or duplicate slot
+        "404":
+          description: Account not found
+
+  /slots/{slotId}:
+    patch:
+      operationId: updateSlotStatus
+      tags: [accounts]
+      summary: Transition a slot's status
+      description: "Moves a slot through its state machine. Valid transitions: available→reserved|disabled, reserved→sold|disabled, sold→available|disabled, disabled→available. reserved→available requires the explicit releaseSlot operation."
+      parameters:
+        - name: slotId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSlotRequest"
+      responses:
+        "200":
+          description: Updated slot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSlot"
+        "400":
+          description: Invalid transition
+        "404":
+          description: Slot not found
+
+  /slots/{slotId}/release:
+    post:
+      operationId: releaseSlot
+      tags: [accounts]
+      summary: Release a reserved slot back to available
+      description: Explicit reserved→available operation. Cannot be done via PATCH /slots/:id to prevent accidental releases.
+      parameters:
+        - name: slotId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Released slot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSlot"
+        "400":
+          description: Slot is not reserved
+        "404":
+          description: Slot not found
+
+  /slots/{slotId}/customers:
+    post:
+      operationId: assignCustomer
+      tags: [accounts]
+      summary: Assign a customer to a slot
+      description: "Adds a new customer assignment to a slot. Multiple ACTIVE customers per slot are intentionally supported (concurrent multi-owner model for shared Z3 capacities). Rules: account must not be disabled; slot must not be disabled."
+      parameters:
+        - name: slotId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignCustomerRequest"
+      responses:
+        "201":
+          description: Created customer assignment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlotCustomer"
+        "400":
+          description: Validation error
+        "404":
+          description: Slot not found
+        "409":
+          description: Account or slot is disabled
+
+  /customers/{customerId}/status:
+    patch:
+      operationId: updateCustomerStatus
+      tags: [accounts]
+      summary: Deactivate a customer assignment
+      description: "Transitions an ACTIVE customer to a terminal state. Terminal states are immutable — create a new assignment instead of reactivating. Allowed targets: INACTIVE | REFUNDED | TRANSFERRED | CANCELLED."
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCustomerStatusRequest"
+      responses:
+        "200":
+          description: Updated customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlotCustomer"
+        "400":
+          description: Validation error
+        "404":
+          description: Customer not found
+        "409":
+          description: Customer is already in a terminal state (TERMINAL_STATE) and cannot be modified
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Dashboard summary statistics
+      description: Returns aggregate statistics for the dashboard
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /activity-log:
+    get:
+      operationId: getActivityLog
+      tags: [admin]
+      summary: Get recent activity log
+      description: Returns the most recent activity log entries
+      responses:
+        "200":
+          description: Activity log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityLogEntry"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    AdminProfile:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: ["string", "null"]
+        role:
+          type: string
+          enum: [SUPER_ADMIN, ADMIN]
+        accessLevel:
+          type: ["integer", "null"]
+        canReceiveReports:
+          type: boolean
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+      required:
+        - id
+        - email
+        - firstName
+        - lastName
+        - role
+        - canReceiveReports
+        - isActive
+        - createdAt
+
+    Game:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        imageUrl:
+          type: ["string", "null"]
+        isActive:
+          type: boolean
+        sortOrder:
+          type: integer
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - title
+        - isActive
+        - sortOrder
+        - createdAt
+        - updatedAt
+
+    # Phase 1.5-Fix1: replaced isActive:boolean with status enum.
+    # The DB stores ACTIVE/INACTIVE/REFUNDED/TRANSFERRED/CANCELLED via ownership_status.
+    # isActive was a stale legacy boolean that did not exist on the DB row and
+    # was never populated by the service layer — removing it from the public contract.
+    SlotCustomer:
+      type: object
+      properties:
+        id:
+          type: string
+        slotId:
+          type: string
+        phoneNumber:
+          type: string
+        orderReference:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, REFUNDED, TRANSFERRED, CANCELLED]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - slotId
+        - phoneNumber
+        - status
+        - createdAt
+        - updatedAt
+
+    # Phase 1.5-Fix1: added activeCustomers array and activeCustomersDisplay.
+    # activeCustomer (singular) is kept as a backward-compat nullable alias
+    # pointing to activeCustomers[0] so existing UI code continues to compile.
+    AccountSlot:
+      type: object
+      properties:
+        id:
+          type: string
+        accountId:
+          type: string
+        slotType:
+          type: string
+          enum: [Z2, Z3]
+        platform:
+          type: string
+          enum: [PS4, PS5]
+        status:
+          type: string
+          enum: [available, reserved, sold, disabled]
+        # Multi-customer model: all ACTIVE assignments for this slot
+        activeCustomers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlotCustomer"
+        # Human-readable concatenation for UI display: "09xxx & 09yyy"
+        activeCustomersDisplay:
+          type: string
+        # Backward-compat alias → activeCustomers[0] or null
+        activeCustomer:
+          oneOf:
+            - $ref: "#/components/schemas/SlotCustomer"
+            - type: "null"
+        historicalCustomers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlotCustomer"
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - accountId
+        - slotType
+        - platform
+        - status
+        - activeCustomers
+        - activeCustomersDisplay
+        - historicalCustomers
+        - createdAt
+        - updatedAt
+
+    AccountHistory:
+      type: object
+      properties:
+        id:
+          type: string
+        accountId:
+          type: string
+        adminName:
+          type: string
+        actionDetails:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - accountId
+        - adminName
+        - actionDetails
+        - createdAt
+
+    # Phase 1.5-Fix1: added all business-critical credential fields and
+    # inventoryNumber (canonical name). accountNumber kept as backward-compat alias.
+    # platformType added. isActive removed (accounts use status enum).
+    AccountDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        gameId:
+          type: string
+        # Canonical field name — sequential counter unique within a game
+        inventoryNumber:
+          type: integer
+        # Backward-compat alias for inventoryNumber (kept so existing UI compiles)
+        accountNumber:
+          type: integer
+        email:
+          type: string
+        password:
+          type: string
+        emailPassword:
+          type: string
+        onlineId:
+          type: ["string", "null"]
+        familyManagementEmail:
+          type: ["string", "null"]
+        familyManagementPassword:
+          type: ["string", "null"]
+        backupCodes:
+          type: ["array", "null"]
+          items:
+            type: string
+        birthDate:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+        platformType:
+          type: ["string", "null"]
+          enum: [PS5_ONLY, PS4_PS5, null]
+        status:
+          type: string
+          enum: [available, sold, disabled]
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountSlot"
+        histories:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountHistory"
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - gameId
+        - inventoryNumber
+        - accountNumber
+        - email
+        - password
+        - emailPassword
+        - status
+        - slots
+        - histories
+        - createdAt
+        - updatedAt
+
+    GameAccountsResponse:
+      type: object
+      properties:
+        game:
+          $ref: "#/components/schemas/Game"
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountDetail"
+      required:
+        - game
+        - accounts
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalGames:
+          type: integer
+        activeGames:
+          type: integer
+        totalAdmins:
+          type: integer
+        recentActivityCount:
+          type: integer
+        persianDate:
+          type: string
+      required:
+        - totalGames
+        - activeGames
+        - totalAdmins
+        - recentActivityCount
+        - persianDate
+
+    ActivityLogEntry:
+      type: object
+      properties:
+        id:
+          type: string
+        adminId:
+          type: string
+        action:
+          type: string
+        ipAddress:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - adminId
+        - action
+        - createdAt
+
+    # ── Request schemas ─────────────────────────────────────────────────────────
+
+    CreateAccountRequest:
+      type: object
+      properties:
+        gameId:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        emailPassword:
+          type: string
+        onlineId:
+          type: string
+        familyManagementEmail:
+          type: string
+          format: email
+        familyManagementPassword:
+          type: string
+        backupCodes:
+          type: array
+          items:
+            type: string
+        birthDate:
+          type: string
+        notes:
+          type: string
+        platformType:
+          type: string
+          enum: [PS5_ONLY, PS4_PS5]
+        status:
+          type: string
+          enum: [available, sold, disabled]
+          default: available
+      required:
+        - gameId
+        - email
+        - password
+        - emailPassword
+        - platformType
+
+    UpdateAccountRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        emailPassword:
+          type: string
+        onlineId:
+          type: string
+        familyManagementEmail:
+          type: string
+          format: email
+        familyManagementPassword:
+          type: string
+        backupCodes:
+          type: array
+          items:
+            type: string
+        birthDate:
+          type: string
+        notes:
+          type: string
+        platformType:
+          type: string
+          enum: [PS5_ONLY, PS4_PS5]
+        status:
+          type: string
+          enum: [available, sold, disabled]
+
+    CreateSlotRequest:
+      type: object
+      properties:
+        slotType:
+          type: string
+          enum: [Z2, Z3]
+        platform:
+          type: string
+          enum: [PS4, PS5]
+        status:
+          type: string
+          enum: [available, reserved, sold, disabled]
+          default: available
+      required:
+        - slotType
+        - platform
+
+    UpdateSlotRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [available, reserved, sold, disabled]
+      required:
+        - status
+
+    AssignCustomerRequest:
+      type: object
+      properties:
+        phoneNumber:
+          type: string
+          description: "Iranian mobile number: starts with 09, exactly 11 digits"
+          pattern: "^09\\d{9}$"
+        orderReference:
+          type: string
+        description:
+          type: string
+      required:
+        - phoneNumber
+
+    UpdateCustomerStatusRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [INACTIVE, REFUNDED, TRANSFERRED, CANCELLED]
+      required:
+        - status

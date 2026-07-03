@@ -1,0 +1,65 @@
+--- CRITICAL INSTRUCTION: ARCHITECTURAL AUTONOMY & ROADMAP ALIGNMENT ---
+Dear AI Architect, Phase 0 (Foundation) is fully operational using Node.js, Express, Drizzle ORM, PostgreSQL, and React (Vite/TS/Tailwind) with a custom PlayStation dark mode (#003791 accent). We are now executing PHASE 1: Inventory Core from our defined roadmap. 
+
+You are granted full architectural autonomy. Extend our existing repository cleanly and incrementally. Do NOT break or rebuild the established infrastructure (such as AUTH_BYPASS, theme toggles, sidebar navigation layout from image_881c57_2.png, or current tables). Write highly modular TypeScript code, heavily documented with inline comments.
+
+Keep our core pillars alive:
+1. Desktop-First with Absolute Mobile Optimization: This workspace handles dense credential and customer data. It must look professional and expansive on desktop, but collapse flawlessly into touch-friendly, scroll-free vertical stacks on mobile viewports (320px to 768px).
+2. Persian RTL Context: The workspace layout must remain strictly localized, using 'dir="rtl"' and 'Vazirmatn' typography, while credential input/display nodes use a clear English monospace font for quick copying.
+3. Open-Ended Modular Design: Ensure these tables, relational fields, and APIs are perfectly ready for Phase 2 Inline Operations, Phase 3 Ctrl+K Search Engine, and future Multi-Store WooCommerce webhooks without modifications to this schema later.
+
+========================================================================
+
+--- 1. DATABASE SCHEMATIC EXTENSION (Drizzle ORM & PostgreSQL) ---
+Extend our existing Drizzle schema file (maintaining snake_case database naming conventions) by creating the following operational entities:
+
+A. accounts Table:
+   - Fields: id (uuid/cuid, primary key), game_id (foreign key referencing games.id), account_number (integer, sequential counter for accounts within that specific game), email (text, required), password (text, required), online_id (text, optional), notes (text, optional), status (text enum/constraint: 'available', 'sold', 'disabled', default 'available'), created_at, updated_at.
+   - Index: Foreign key index on game_id.
+
+B. account_slots Table:
+   - Fields: id (uuid/cuid, primary key), account_id (foreign key referencing accounts.id), slot_type (text enum: 'Z2', 'Z3'), platform (text enum: 'PS4', 'PS5'), status (text enum: 'available', 'reserved', 'sold', 'disabled', default 'available'), created_at, updated_at.
+   - CRITICAL OPTIMIZATION: Add a composite database index on [account_id, slot_type, platform] for ultra-fast capacity availability lookups.
+
+C. slot_customers Table:
+   - Fields: id (uuid/cuid, primary key), slot_id (foreign key referencing account_slots.id), phone_number (text, required), order_reference (text, optional, e.g., '#93103'), description (text, optional), is_active (boolean, default true), created_at.
+   - Rule: One slot can have many historical customers sequentially over time, but only ONE can be active (is_active = true) at any single moment.
+
+D. account_histories Table:
+   - Fields: id (uuid/cuid, primary key), account_id (foreign key referencing accounts.id), admin_name (text), action_details (text), created_at. (To store audit trails and historical changes).
+
+--- 2. HYDRATED DATA SEEDING (seed.ts) ---
+Update the server seed script to cleanly populate all 5 existing games from Phase 0 with:
+- Multiple mock accounts per game, ensuring `account_number` auto-increments properly starting from 1 for each game.
+- Multiple corresponding capacity slots mapped to each account (e.g., Z2 PS4, Z2 PS5, Z3 PS5) with mixed available and sold statuses.
+- Realistic Persian customer metadata linked to occupied slots (e.g., phone numbers like '09123456789', orderReferences like '#WOO-2045').
+- Inactive historical customers (is_active = false) and custom timeline events in `account_histories` to test the UI streams.
+
+--- 3. BACKEND RESTFUL ENDPOINTS ---
+Expose the following TypeScript API routes:
+- GET `/api/games/:gameId/accounts`: Fetches specific game metadata and aggregates its entire vertical array of related accounts. The response payload MUST deeply include: account profiles with their local `account_number`, their sub-slots, their currently active slot_customers, their historical slot_customers, and related account_histories records.
+- GET `/api/accounts/:id`: Returns a single deep account entity dataset.
+
+--- 4. ACCOUNTS WORKSPACE UI & TELEGRAM INTERFACE (/games/:gameId/accounts) ---
+Wire up the frontend view. Clicking any game card from the Phase 0 Games grid must smoothly navigate the admin here.
+
+A. General Layout & Aesthetics:
+   - Must emulate a clean, beautiful vertical chat feed inspired by the Telegram "Saved Messages" layout.
+   - Cards are stacked vertically. Strictly avoid horizontal overflows or desktop-stretching issues.
+
+B. The Account Card UI:
+   - Header: Displays the unique sequential identifier clearly in Persian (e.g., "اکانت شماره ۱#") on the right, and a styled status badge based on overall account status on the left.
+   - Credentials Compartment: Explicit English font presentation showcasing Email, Password, and Online ID.
+   - Password Visibility Utility: Include an interactive eye icon next to the password fields. Clicking it toggles between hidden bullets (••••••) and raw monospace text. (Display-only for this phase, no inline editing).
+
+C. Capacity Allocation Matrix (Slots Renderer):
+   - Renders the account's capacity nodes visually as sleek rectangular blocks. 
+   - If a slot status is 'available', render a green node with a checkmark badge (✅).
+   - If a slot status is 'sold' or 'reserved', render a distinct red node with a cross badge (❌).
+   - Mobile Responsive Behavior: On desktop, slots sit in a clean horizontal row. On mobile viewports (<768px), if a slot is occupied (❌), wrap the active customer's metadata "شماره تماس (#کد سفارش)" tightly and cleanly directly underneath that specific slot node without breaking margins.
+
+D. Smooth Animated Accordion Drawers:
+   - Accordion 1 ("مشاهده اطلاعات اکانت"): Smoothly expands down to reveal secondary hidden technical fields: Email Password, Online ID, Family Management profile info, and Entered Date (rendered via jalaali-js).
+   - Accordion 2 ("سوابق"): Smoothly expands down to print a vertical audit timeline combining historical non-active customers and logs from account_histories.
+
+Output the complete synchronized backend schema updates, endpoints, and fully responsive React workspace modules now.

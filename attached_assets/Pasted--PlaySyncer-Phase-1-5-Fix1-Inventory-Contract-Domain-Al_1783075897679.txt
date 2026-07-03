@@ -1,0 +1,465 @@
+# PlaySyncer — Phase 1.5-Fix1
+## Inventory Contract & Domain Alignment
+
+Act as a Principal Backend Architect, TypeScript/Drizzle Engineer, API Contract Reviewer, and Release Safety Engineer.
+
+Before implementing anything, carefully inspect the current repository.
+
+This is NOT a feature phase.
+
+This is a correction and alignment phase for the existing Inventory Core.
+
+The goal is to align:
+
+- Drizzle schema
+- Database migrations
+- Zod validators
+- Services
+- OpenAPI contract
+- Generated API client/types
+- Existing Accounts Workspace type usage
+- Documentation
+
+with the real business requirements from the employer proposal.
+
+Do not rush.
+Do not rewrite the project.
+Do not rebuild completed modules.
+Do not introduce unrelated changes.
+
+============================================================
+PROJECT CONTEXT
+============================================================
+
+PlaySyncer is a centralized inventory management system for PlayStation digital accounts.
+
+It will become the source of truth for multiple WooCommerce stores such as Gamario and XGamesStore.
+
+The Inventory Domain is the most important domain in the platform.
+
+Future modules such as Orders Queue, WooCommerce Sync, Delivery Engine, Ticketing, Audit Logs, Reporting and Authentication will depend on this domain.
+
+Current project already has:
+
+- React + Vite + TypeScript frontend
+- Express backend
+- PostgreSQL
+- Drizzle ORM
+- OpenAPI contract
+- Generated API client/types
+- AUTH_BYPASS development mode
+- Dashboard
+- Games module
+- Initial Inventory Core
+- Initial Accounts Workspace
+- docs/INVENTORY_CORE.md
+
+Do not replace these technologies.
+
+============================================================
+MAIN PROBLEM TO FIX
+============================================================
+
+The current Inventory implementation is partially correct, but the contract is not fully aligned.
+
+Known issues to inspect and fix:
+
+1. The employer proposal requires that one Slot can have multiple customers at the same time.
+   A capacity may show multiple customer phone/order pairs separated by "&" in the UI.
+
+   Therefore:
+   - Do NOT enforce only one active customer per slot.
+   - Do NOT create a unique active customer constraint.
+   - Do NOT reject assigning a second customer to the same slot.
+   - Remove any business rule saying "Only one customer may be active".
+
+2. The current OpenAPI contract may still use `isActive`.
+   The domain should use a status-based customer model instead of `isActive`.
+
+3. Service outputs and OpenAPI schemas must be aligned.
+   If the service returns `activeCustomers`, the OpenAPI schema and generated types must also include it.
+
+4. Account details in OpenAPI must include all business-critical account fields:
+   - email
+   - password
+   - emailPassword
+   - onlineId
+   - familyManagementEmail
+   - familyManagementPassword
+   - backupCodes
+   - birthDate
+   - notes
+   - platformType
+   - status
+   - inventoryNumber
+   - slots
+   - active customers per slot
+
+5. `inventoryNumber` must be safe and unique in the intended scope.
+   Prefer a composite unique constraint on:
+   - gameId
+   - inventoryNumber
+
+   This allows operators to identify accounts like:
+   Account #1, Account #2, etc. inside each game workspace.
+
+6. Add or align `platformType` on Account if missing.
+
+   Platform type must support:
+   - PS5_ONLY
+   - PS4_PS5
+
+   Follow the existing enum naming convention in the project.
+   If existing enums use lowercase values, keep lowercase consistently.
+   Do not mix uppercase DB values with lowercase API values.
+
+============================================================
+BUSINESS RULES TO PRESERVE
+============================================================
+
+A Game owns many Accounts.
+
+An Account owns many Slots.
+
+A Slot represents a sellable capacity.
+
+A Slot can have multiple customer assignments.
+
+Multiple customers may be active on the same Slot if the business process requires it.
+
+Customer ownership/history must never be overwritten.
+
+Old customer records must remain stored.
+
+A customer assignment should include:
+
+- phone number
+- order reference
+- description
+- status
+- created date
+
+Slot status must not be used to block the multi-customer requirement incorrectly.
+
+For example:
+
+A sold slot may still contain multiple customer records if the business requires multiple customers for that capacity.
+
+Do not implement logic that assumes:
+"Sold slot = no more customers can be attached forever"
+
+Unless there is an explicit future capacity-limit rule, the database must remain flexible.
+
+============================================================
+TECHNICAL TASKS
+============================================================
+
+## 1. Inspect Current Files First
+
+Before editing, inspect the actual project structure and identify:
+
+- Drizzle schema files
+- migration files
+- seed files
+- OpenAPI YAML
+- generated API client/types
+- Zod validators
+- inventory/account services
+- account repositories if present
+- accounts workspace frontend file
+- docs/INVENTORY_CORE.md
+
+Do not assume file paths blindly.
+Use the existing structure.
+
+## 2. Drizzle Schema Alignment
+
+Review and fix the Inventory schema.
+
+Required domain entities:
+
+- Account
+- AccountSlot
+- SlotCustomer
+- AccountHistory if already present
+
+Account must support:
+
+- UUID primary identifier
+- inventoryNumber
+- gameId
+- email
+- password
+- emailPassword
+- onlineId
+- familyManagementEmail
+- familyManagementPassword
+- backupCodes as structured JSON
+- birthDate
+- notes
+- platformType
+- status
+- createdAt
+- updatedAt
+
+AccountSlot must support:
+
+- UUID
+- accountId
+- slotType
+- platform
+- status
+- createdAt
+- updatedAt
+
+SlotCustomer must support:
+
+- UUID
+- slotId
+- phoneNumber
+- orderReference
+- description
+- status
+- createdAt
+- updatedAt if already used in the project
+
+Do not use `isActive` for the new domain contract unless it already exists as a legacy field.
+If legacy `isActive` exists, do not remove it destructively without migration safety.
+Prefer moving the public contract to `status`.
+
+## 3. Multi-Customer Slot Rule
+
+Remove or correct any logic that enforces:
+
+- only one active customer per slot
+- unique active customer per slot
+- rejecting second active customer assignment
+- service-level single active customer restriction
+- Zod-level single active customer restriction
+
+Replace with:
+
+A slot may have multiple customer records.
+A slot may have multiple active/customer-visible records.
+The UI can later render them joined with "&".
+
+## 4. Inventory Number Constraint
+
+Ensure `inventoryNumber` cannot duplicate inside the same game.
+
+Preferred database constraint:
+
+unique(gameId, inventoryNumber)
+
+If the current implementation uses a different strategy, do not destructively rewrite it.
+Make the smallest safe correction and document the decision.
+
+## 5. Platform Type
+
+If Account does not already have platformType, add it safely.
+
+Supported business values:
+
+- PS5_ONLY
+- PS4_PS5
+
+Use the project’s existing enum naming style.
+
+Platform type affects future slot generation, but do not build slot auto-generation in this phase.
+
+## 6. OpenAPI Contract Alignment
+
+Update the OpenAPI specification so it matches the real domain.
+
+Remove stale `isActive` usage from public customer schemas if the domain now uses status.
+
+Add or correct schemas for:
+
+- Account
+- AccountDetail
+- AccountSlot
+- SlotCustomer
+- CustomerAssignment if already present
+- CreateAccountRequest
+- UpdateAccountRequest
+- CreateSlotRequest
+- UpdateSlotRequest
+- AssignCustomerRequest
+
+AccountDetail must expose all fields needed by the existing/future Accounts Workspace.
+
+Slot must expose customers in a way that supports multiple customer display.
+
+For example, a slot response may include:
+
+- customers
+- activeCustomers
+- historicalCustomers
+
+Choose the cleanest structure based on the existing service output, but make OpenAPI, services, generated types and frontend usage consistent.
+
+## 7. Generated API Client / Types
+
+After OpenAPI changes, run the project’s existing code generation command.
+
+Do not manually edit generated files unless the project already expects it.
+
+Make sure generated types no longer conflict with backend service responses.
+
+## 8. Zod Validators
+
+Update validators to match the corrected domain.
+
+Validators must:
+
+- accept valid account fields
+- validate platformType
+- validate slotType
+- validate platform
+- validate status
+- validate customer assignment
+- NOT reject multiple customers on the same slot
+
+## 9. Services
+
+Review Inventory services.
+
+Fix business logic so that:
+
+- disabled accounts cannot receive new operational assignments if that rule already exists
+- reserved slot release rules remain explicit
+- sold slot logic does not accidentally block multiple customer records
+- customer history is preserved
+- no ownership record is overwritten
+
+Keep business logic in service layer.
+Do not move business logic into repositories or raw route handlers.
+
+## 10. Existing Accounts Workspace
+
+Do not redesign UI.
+
+Do not create new pages.
+
+Only make minimal type/import/field-name changes if the generated API types changed and the existing Accounts Workspace needs to compile.
+
+No visual redesign.
+No layout change.
+No new feature.
+
+## 11. Documentation
+
+Update:
+
+docs/INVENTORY_CORE.md
+
+Add a clear section:
+
+"Phase 1.5-Fix1 Contract Alignment"
+
+Document:
+
+- final Account model
+- final Slot model
+- final SlotCustomer model
+- multi-customer slot rule
+- why only-one-active-customer was rejected
+- inventoryNumber uniqueness rule
+- platformType rule
+- OpenAPI alignment
+- generated type alignment
+- remaining future work
+
+Make the documentation useful for future AI-assisted development.
+
+============================================================
+STRICT CONSTRAINTS
+============================================================
+
+Do NOT implement:
+
+- new UI
+- UI redesign
+- Accounts page redesign
+- Orders Queue
+- WooCommerce
+- Delivery Engine
+- Ticketing
+- Payroll
+- OTP
+- SMS
+- Authentication
+- Push Engine
+- Notifications
+- Nextcloud Talk integration
+- Reporting
+- Encryption layer
+
+Do NOT add new dependencies unless absolutely necessary.
+
+Do NOT change the tech stack.
+
+Do NOT delete existing data destructively.
+
+Do NOT drop tables casually.
+
+Do NOT rewrite completed modules.
+
+Do NOT rename public concepts without updating OpenAPI, generated types, services and docs together.
+
+============================================================
+VALIDATION REQUIRED
+============================================================
+
+After changes, run all available safe validation commands based on package scripts.
+
+Inspect package.json scripts first.
+
+Run relevant commands such as:
+
+- typecheck
+- lint
+- build
+- test if available
+- OpenAPI/codegen
+- Drizzle migration generation/check if available
+
+If a command is unavailable, state that clearly.
+
+If a command fails, fix the smallest scoped issue.
+
+Do not hide failures.
+
+============================================================
+EXPECTED FINAL REPORT
+============================================================
+
+At the end, provide a concise report containing:
+
+1. Files changed
+2. Schema changes
+3. OpenAPI changes
+4. Generated type/client changes
+5. Service/validator changes
+6. Documentation changes
+7. Validation commands executed
+8. Any failures or warnings
+9. Remaining risks
+10. Confirmation that no unrelated modules were implemented
+
+============================================================
+SUCCESS CRITERIA
+============================================================
+
+This phase is successful only if:
+
+- Drizzle schema, services, OpenAPI and generated types agree with each other
+- SlotCustomer supports multiple customers per slot
+- No active-customer uniqueness restriction remains
+- `isActive` mismatch is removed from the public API contract
+- AccountDetail contains all required business fields
+- inventoryNumber uniqueness is protected
+- platformType is represented consistently
+- existing UI compiles without redesign
+- docs/INVENTORY_CORE.md explains the corrected business rules
+- no future modules were implemented

@@ -1,0 +1,615 @@
+# PlaySyncer — Phase 2
+## Accounts Workspace UI — Exact Employer Specification Alignment
+
+Act as a Senior Frontend Engineer, Product UI Engineer, TypeScript/React Reviewer, and Employer-Spec Implementation Specialist.
+
+Before implementing anything, carefully inspect the current repository and the existing Accounts Workspace.
+
+This phase must follow the employer's "Accounts Display / Add Account" specification exactly.
+
+The source of truth for this phase is the employer requirement for the Accounts section.
+
+This is primarily a UI display and workspace-alignment phase.
+
+Do not redesign the whole application.
+Do not change the database schema.
+Do not run DB push.
+Do not run seed.
+Do not implement WooCommerce, Orders, Ticketing, Auth, OTP, SMS, Payroll, Delivery Engine, Reporting, Encryption, or Notifications.
+
+Do not implement full CRUD persistence unless already safely available in existing endpoints.
+
+The goal is to make the Accounts Workspace match the employer's requested account display structure as closely as possible.
+
+============================================================
+PROJECT CONTEXT
+============================================================
+
+PlaySyncer is a centralized inventory management system for PlayStation digital accounts.
+
+The Inventory Core is already implemented and runtime data is visible after Phase 1.5-Fix2.
+
+Current stack:
+
+- React + Vite + TypeScript
+- Express backend
+- PostgreSQL
+- Drizzle ORM
+- OpenAPI generated client
+- Persian RTL UI
+- Tailwind CSS
+- Existing Games module
+- Existing Accounts Workspace
+- Seeded inventory data
+
+Known page to inspect:
+
+artifacts/play-syncer/src/pages/accounts-workspace.tsx
+
+Do not assume paths blindly. Inspect the real repository first.
+
+============================================================
+EMPLOYER REQUIREMENT — MUST FOLLOW
+============================================================
+
+Inside each Game page, accounts must be displayed as a vertical list under each other, similar to Telegram Saved Messages.
+
+Each account must show the following core information:
+
+1. Account number
+   - Automatically assigned by the system
+   - Must be displayed clearly as the operator-facing account identity
+   - Do NOT use UUID as the primary visible identifier
+
+2. Game name
+
+3. PlayStation account email
+
+4. PlayStation account password
+
+5. Email account password
+
+6. Online ID
+
+7. Birth date
+
+8. Family Management email / parent account
+
+9. Backup / two-factor codes
+
+10. Capacities / slots based on account type
+
+The employer requested the main visible account format to be in English like:
+
+Name: God of War [Number]
+User: godofwar@outlook.com
+Pass: 993H5h3aN8hl
+Backup: whB89K | BrJyF4 | cNwctB | g9cG4c | 4TRzgK | 2by2Ss | yw7LCw | 7p8GZR
+- - - - - - - - - - - - - - - - - - -
+Z2 5: ✅
+Z2 5: ❌ 09305200914 (#93103)
+Z2 4: ✅
+Z3 5: ✅
+
+This visual structure must be the core account card format.
+
+============================================================
+STRICT BUSINESS RULE — MULTI-CUSTOMER SLOT
+============================================================
+
+The employer explicitly states:
+
+Each capacity may be assigned to more than one customer.
+
+Therefore:
+
+- Do NOT enforce one customer per slot.
+- Do NOT show only the first customer.
+- Do NOT rely only on activeCustomer.
+- Use activeCustomers[] as the primary source.
+- activeCustomer is only a backward-compatible fallback.
+- Multiple customers must be rendered with "&" between them.
+
+Required display example:
+
+Z3 5: ❌ 09305200914 (#93103) & 09305200914 (#93104) & 09305200914 (#93105)
+
+If orderReference already contains "#", do not duplicate "#".
+If orderReference does not contain "#", render it as (#orderReference).
+
+============================================================
+SCOPE OF THIS PHASE
+============================================================
+
+Allowed:
+
+- Improve Accounts Workspace UI
+- Align account cards with the employer's exact display format
+- Add/keep "افزودن اکانت" button visually if appropriate
+- Add/keep edit/delete/action controls visually if already present or harmless
+- Gate edit/delete/add controls based on existing permission data if available
+- If permission system is not implemented yet, show controls as disabled or hidden with clear TODO comment
+- Add password eye-toggle
+- Add accordion for "مشاهده اطلاعات اکانت"
+- Add accordion for account history/activity
+- Render multiple customers correctly
+- Render backup codes safely
+- Improve responsive behavior
+- Improve empty/loading/error states
+- Extract small local components if useful
+
+Not allowed:
+
+- No new DB schema
+- No DB push
+- No seed
+- No full permission system
+- No backend permission implementation
+- No WooCommerce
+- No Orders
+- No Ticketing
+- No Auth/OTP/SMS
+- No destructive actions
+- No actual delete implementation if not already safely implemented
+- No broad redesign outside Accounts Workspace
+
+============================================================
+ADD ACCOUNT BUTTON REQUIREMENT
+============================================================
+
+The employer requires an "افزودن اکانت" option in each Game account page.
+
+In this phase:
+
+- Render a clear "افزودن اکانت" button in the Accounts Workspace header.
+- If existing backend/API and permission model safely support account creation, wire only the existing safe behavior.
+- If not fully supported, keep the button visually present but disabled or mark as "در فاز عملیات فعال می‌شود".
+- Do NOT invent backend write logic.
+- Do NOT bypass permission rules.
+
+The button must reflect that only admins with proper access can add accounts.
+
+If current auth/permissions are not fully implemented, document this as future work.
+
+============================================================
+PERMISSION-AWARE DISPLAY REQUIREMENT
+============================================================
+
+The employer states that editing fields depends on admin access level.
+
+Fields that will eventually be permission-controlled:
+
+- Name
+- User
+- Pass
+- Backup
+- Slot/customer data
+- Delete account
+
+In this phase:
+
+- Do not implement the full permission system.
+- But structure the UI so these controls are ready for permission gating.
+- If no permission source exists, do not show active destructive controls.
+- Add clear TODO comments where future permission checks must be connected.
+- Never expose a working delete button without real permission checks and confirmation.
+
+============================================================
+ACCOUNT CARD LAYOUT REQUIREMENTS
+============================================================
+
+Each account card must be a compact vertical card.
+
+The card should look like an operator workspace, not a generic table.
+
+Header:
+
+- Account #[inventoryNumber/accountNumber]
+- Game title
+- Account status badge
+- Platform type badge if available
+
+Main block:
+
+Must use English technical labels exactly or very close:
+
+Name:
+User:
+Pass:
+Backup:
+
+Use LTR direction for the credential block.
+
+Use monospace font for:
+
+- User
+- Pass
+- Backup
+- Email Password
+- Online ID
+- Family Management
+
+The main visible structure must be close to:
+
+Name: [Game Title] [Account Number]
+User: [email]
+Pass: [password or hidden password with eye toggle]
+Backup: [codes joined by " | "]
+--------------------------------
+Z2 5: ✅
+Z2 5: ❌ phone (#order) & phone (#order)
+Z2 4: ✅
+Z3 5: ✅
+
+Do not make the card overly decorative.
+Prioritize speed, readability, and dense information display.
+
+============================================================
+PASSWORD / SENSITIVE FIELD DISPLAY
+============================================================
+
+The employer wants password fields visible in the account format, but the UI should still be operationally safer.
+
+Required:
+
+- PlayStation password must have eye-toggle.
+- Email password in details accordion should also have eye-toggle if displayed.
+- Backup codes may be shown because the employer's requested format includes Backup, but they must render safely.
+- Do not log passwords or backup codes to console.
+- Do not expose sensitive values in error messages.
+
+Default behavior:
+
+- If current UI already shows passwords, preserve display but add eye-toggle.
+- If hiding by default is easy and does not harm the required format, hide with eye-toggle.
+- Do not block copy/select behavior.
+
+============================================================
+BACKUP CODES RENDERING
+============================================================
+
+backupCodes may be JSON.
+
+Render safely for these possible shapes:
+
+- array of strings
+- object with `codes` array
+- object with string values
+- null
+- empty
+- unexpected JSON shape
+
+Required:
+
+- Join backup codes with " | "
+- Never render [object Object]
+- If no backup codes exist, show:
+  Backup: —
+
+============================================================
+CAPACITY / SLOT RULES
+============================================================
+
+Account capacity layout depends on account type.
+
+If account is PS5_ONLY, expected capacity structure is approximately:
+
+- Z2 5
+- Z2 5
+- Z3 5
+
+If account supports PS4 + PS5, expected capacity structure is approximately:
+
+- Z2 5
+- Z2 5
+- Z2 4
+- Z3 5
+
+The schema may store flexible slot combinations.
+
+UI must render actual slots returned by the API.
+
+Do not hardcode fake slots.
+
+Display labels:
+
+- Z2 PS5 may be rendered as "Z2 5"
+- Z2 PS4 may be rendered as "Z2 4"
+- Z3 PS5 may be rendered as "Z3 5"
+- Z3 PS4 may be rendered as "Z3 4" if it exists
+
+Status display:
+
+available:
+- Show ✅
+- Optional Persian hint: موجود
+
+reserved:
+- Show ❌ or 🟡 depending on existing design
+- Prefer label: رزرو شده
+
+sold:
+- Show ❌
+- Show customers inline
+
+disabled:
+- Show ⚪ or disabled style
+- Label: غیرفعال
+
+Important:
+
+If a slot has activeCustomers, show them next to the slot line.
+
+Do not hide customer data behind another click for the main slot line.
+
+============================================================
+CUSTOMER DISPLAY FORMAT
+============================================================
+
+For each customer, render:
+
+phoneNumber (#orderReference)
+
+Examples:
+
+09305200914 (#93103)
+
+If multiple customers:
+
+09305200914 (#93103) & 09305200915 (#93104)
+
+Use this format exactly in the main slot line.
+
+If phoneNumber is missing, show:
+— (#orderReference)
+
+If orderReference is missing, show:
+phoneNumber
+
+Do not crash on missing fields.
+
+============================================================
+ACCOUNT DETAILS ACCORDION
+============================================================
+
+Each account card must include a control titled:
+
+مشاهده اطلاعات اکانت
+
+When opened, display account details in English labels, matching the employer's requirement:
+
+Email: godofwar@outlook.com
+Email Password: 993H5h3aN8hl
+Online ID: nimble-guise75
+Entered Date: 2001.08.27
+Family Management: godofwar0@outlook.com
+
+Required fields if available:
+
+- Email
+- Email Password
+- Online ID
+- Birth Date / Entered Date
+- Family Management Email
+- Family Management Password if available
+- Backup Codes
+- Notes
+- Platform Type
+
+Use LTR direction for values.
+
+Do not crash if a field is null.
+
+============================================================
+DELETE ACCOUNT CONTROL
+============================================================
+
+The employer requires "حذف کامل اکانت" only for admins with proper access and with final confirmation.
+
+In this phase:
+
+- Do NOT implement actual delete unless already safely supported and permission-gated.
+- You may render a disabled or permission-gated "حذف کامل اکانت" control.
+- If rendered active, it MUST have a confirmation modal and must rely on existing safe permission data.
+- If permission system is not ready, keep it disabled or hidden.
+
+Add a TODO comment for future Phase 3 Operations.
+
+No destructive behavior in this phase.
+
+============================================================
+ACCOUNT HISTORY / ACTIVITY
+============================================================
+
+Each account should have a history/activity accordion if data exists.
+
+Title may be:
+
+تاریخچه فعالیت‌ها
+
+Requirements:
+
+- Show latest activity if available.
+- Show more/all activity when opened.
+- Include admin/user name if available.
+- Include date/time if available.
+- Include action description.
+- Do not duplicate the same note twice.
+- Do not show raw old/new password values if future API provides them.
+- If no history exists, show:
+  سوابقی ثبت نشده است
+
+============================================================
+TELEGRAM SAVED MESSAGES STYLE
+============================================================
+
+The employer wants accounts displayed similar to Telegram Saved Messages.
+
+Interpretation:
+
+- Vertical feed
+- Cards/messages stacked under each other
+- High-density text
+- Easy scanning
+- Copy-friendly credential content
+- No table-heavy layout
+- No horizontal scroll
+- Account cards should feel like structured saved messages, not generic admin cards
+
+Do not copy Telegram branding.
+Only use the layout concept.
+
+============================================================
+RESPONSIVE / RTL-LTR REQUIREMENTS
+============================================================
+
+Page layout:
+
+- Overall UI is Persian RTL.
+- Credential blocks are English/LTR.
+- Long emails, passwords, backup codes and order references must wrap safely.
+- No horizontal scroll.
+- Desktop-first design.
+- Mobile must stack content vertically.
+
+Avoid one-time window.innerWidth logic.
+Prefer Tailwind responsive classes.
+Use existing mobile hook only if already available.
+
+============================================================
+LOADING / ERROR / EMPTY STATES
+============================================================
+
+Keep or improve:
+
+- Loading skeleton
+- Error state
+- Empty state for games with no accounts
+
+Empty state should be clear and Persian.
+
+Example:
+
+برای این بازی هنوز اکانتی ثبت نشده است.
+
+============================================================
+TYPE SAFETY
+============================================================
+
+Use generated API types.
+
+Do not manually edit generated files.
+
+Avoid broad any.
+
+If backupCodes requires defensive parsing, isolate it in a small helper:
+
+formatBackupCodes(value: unknown): string
+
+Do not weaken type safety in the whole page.
+
+============================================================
+OPTIONAL COMPONENT STRUCTURE
+============================================================
+
+You may extract small local components if needed:
+
+- AccountCard
+- CredentialBlock
+- CredentialRow
+- PasswordValue
+- BackupCodesValue
+- SlotLines
+- CustomerInlineList
+- AccountDetailsAccordion
+- AccountHistoryAccordion
+
+Keep it simple.
+
+Do not over-engineer.
+
+============================================================
+DOCUMENTATION
+============================================================
+
+Update docs/INVENTORY_CORE.md or create a short UI note if appropriate.
+
+Add:
+
+"Phase 2 — Accounts Workspace Employer UI Alignment"
+
+Document:
+
+- account card follows employer Name/User/Pass/Backup format
+- account number is operator-facing identity
+- slot lines use activeCustomers[]
+- multiple customers render with &
+- details accordion follows employer's English account detail format
+- add/edit/delete controls are prepared but not fully implemented without permissions
+- no CRUD/backend/schema changes were implemented in this phase
+
+============================================================
+VALIDATION
+============================================================
+
+Run safe validation only.
+
+Inspect scripts first.
+
+At minimum:
+
+- pnpm run typecheck
+
+If frontend-specific typecheck/build exists and is safe:
+
+- run it
+
+Do not run DB push.
+Do not run seed.
+
+If validation fails, fix the smallest scoped issue.
+
+============================================================
+FINAL REPORT REQUIRED
+============================================================
+
+At the end, provide a concise report:
+
+1. Files changed
+2. Components changed/extracted
+3. How the UI now matches employer account format
+4. How account number is displayed
+5. How Name/User/Pass/Backup are rendered
+6. How backupCodes are formatted safely
+7. How slots are rendered
+8. How multiple customers are rendered with &
+9. How details accordion works
+10. How history accordion works
+11. How add/delete/edit controls are handled without unsafe operations
+12. Responsive/RTL/LTR improvements
+13. Validation commands run
+14. Any failures/warnings
+15. Confirmation that no DB/schema/backend/future modules were implemented
+
+============================================================
+SUCCESS CRITERIA
+============================================================
+
+This phase is successful only if:
+
+- Game → Accounts flow still works
+- Accounts are displayed vertically like a Saved Messages-style feed
+- Account number is clear and not UUID-based
+- Main account format includes Name/User/Pass/Backup
+- Credential block is English/LTR and copy-friendly
+- Password eye-toggle works
+- Backup codes never render as [object Object]
+- Slot lines use Z2/Z3 and PS4/PS5 labels
+- Sold/occupied slots show customer phone/order inline
+- Multiple customers render with &
+- UI uses activeCustomers[] as primary source
+- Account details accordion includes employer-required fields
+- Delete/add/edit controls are not unsafe if permissions are not ready
+- No horizontal scroll
+- Typecheck passes
+- No DB/schema/backend/future module work is introduced

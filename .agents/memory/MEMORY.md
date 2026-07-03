@@ -1,0 +1,5 @@
+- [Phase 1 schema design](phase1-schema.md) — accounts/account_slots/slot_customers/account_histories; composite index on [account_id, slot_type, platform]; one active customer per slot enforced at app layer.
+- [Phase 1.5 Domain Architecture](phase15-domain.md) — Repositories/Services/Validators layers; concurrent multi-owner slot model; batch hydration O(5) queries.
+- [DB Migration Strategy](db-migration.md) — drizzle push-force needs TTY; use drop-then-push pattern via tsx script in @workspace/scripts.
+- [Seed & Preflight Safety](seed-preflight-safety.md) — destructive seed requires ALLOW_DESTRUCTIVE_SEED=true; db-preflight script in scripts/ runs before any push.
+- [Monorepo typecheck order](monorepo-typecheck.md) — run root `pnpm run typecheck`, not per-package `tsc`; per-package skips the `tsc --build` step for generated lib d.ts files and gives false TS6305 errors.

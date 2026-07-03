@@ -1,0 +1,539 @@
+# PlaySyncer — Phase 1.5-Fix2
+## Pre-DB Push Safety + Empty Data Diagnosis + Contract Hygiene
+
+Act as a Senior TypeScript/Drizzle/PostgreSQL Engineer, API Contract Reviewer, Runtime Diagnostics Engineer, and Release Safety Engineer.
+
+This is NOT a new feature phase.
+
+The current problem:
+
+After Phase 1.5-Fix1, the app opens but data sections such as Games / Accounts show nothing. This may be caused by one of these:
+
+- database schema was not pushed
+- database is empty / seed not executed
+- API is returning 500/404/empty array
+- frontend is reading outdated fields
+- OpenAPI/generated client mismatch
+- runtime DB connection issue
+- schema/data mismatch after Inventory changes
+
+Your job is to diagnose and fix the smallest safe root cause while also applying the Phase 1.5-Fix2 safety/hygiene tasks.
+
+Do not rush.
+Inspect the actual repository first.
+Do not assume file paths blindly.
+
+============================================================
+PROJECT CONTEXT
+============================================================
+
+PlaySyncer is a centralized inventory management system for PlayStation digital accounts.
+
+It will become the source of truth for multiple WooCommerce stores such as Gamario and XGamesStore.
+
+The Inventory Domain is the most important domain in the platform.
+
+Future modules such as Orders Queue, WooCommerce Sync, Delivery Engine, Ticketing, Audit Logs, Reporting and Authentication will depend on this domain.
+
+Current project already has:
+
+- React + Vite + TypeScript frontend
+- Express backend
+- PostgreSQL
+- Drizzle ORM
+- OpenAPI contract
+- Generated API client/types
+- AUTH_BYPASS development mode
+- Dashboard
+- Games module
+- Initial Inventory Core
+- Initial Accounts Workspace
+- docs/INVENTORY_CORE.md
+
+Do not replace these technologies.
+Do not rebuild completed modules.
+
+============================================================
+CRITICAL BUSINESS RULE TO PRESERVE
+============================================================
+
+The employer proposal requires that one Slot can have multiple customers at the same time.
+
+A capacity may show multiple customer phone/order pairs separated by "&" in the UI.
+
+Therefore:
+
+- Do NOT enforce only one active customer per slot.
+- Do NOT create a unique active customer constraint.
+- Do NOT reject assigning a second customer to the same slot.
+- Do NOT reintroduce any "Only one customer may be active" rule.
+- Do NOT revert the multi-customer Slot model.
+
+The current corrected rule is:
+
+A Slot may have multiple customer records.
+A Slot may have multiple ACTIVE/customer-visible records.
+The UI can later render them joined with "&".
+
+============================================================
+STRICT DO NOT
+============================================================
+
+Do NOT implement:
+
+- new UI
+- UI redesign
+- Accounts page redesign
+- Orders Queue
+- WooCommerce
+- Delivery Engine
+- Ticketing
+- Payroll
+- OTP
+- SMS
+- Authentication
+- Notifications
+- Reporting
+- Encryption
+- Nextcloud Talk integration
+
+Do NOT change the technology stack.
+
+Do NOT add dependencies unless absolutely necessary.
+
+Do NOT run destructive seed unless explicitly protected by env guard.
+
+Do NOT push schema blindly to any production/staging database.
+
+Do NOT drop tables casually.
+
+Do NOT rewrite completed modules.
+
+============================================================
+PART A — Diagnose Empty Data Problem First
+============================================================
+
+Before making structural changes, diagnose why Games / Accounts data is not showing.
+
+Check all of the following:
+
+1. Frontend API calls
+
+Inspect which endpoints the frontend calls for:
+
+- Games list
+- Game detail
+- Accounts workspace
+- Account details if applicable
+
+Confirm whether endpoints match backend routes and generated client.
+
+2. API responses
+
+Run or inspect the API behavior.
+
+For relevant endpoints, determine whether they return:
+
+- 200 with data
+- 200 with empty array
+- 404
+- 500
+- 401/403
+- network/client error
+
+3. Backend logs
+
+Check server logs when opening the app.
+
+Look specifically for errors such as:
+
+- column does not exist
+- relation does not exist
+- invalid input value for enum
+- missing platformType
+- missing status
+- updated_at missing
+- database connection error
+- OpenAPI/client mismatch
+- runtime null/undefined errors
+
+4. Database table existence
+
+Check whether the following tables exist:
+
+- games
+- accounts
+- account_slots
+- slot_customers
+- account_history if applicable
+
+5. Row counts
+
+Check row counts for:
+
+- games
+- accounts
+- account_slots
+- slot_customers
+
+6. Schema compatibility
+
+Check whether the real database schema matches Drizzle schema after Fix1.
+
+Specifically check for:
+
+- accounts.platform_type or equivalent actual column name
+- accounts.inventory_number
+- unique constraint on gameId + inventoryNumber
+- slot_customers.status
+- slot_customers.updated_at if added
+- account_slots fields expected by service
+
+7. Frontend field usage
+
+Check whether existing frontend still reads stale fields such as:
+
+- isActive
+- only activeCustomer
+- accountNumber without inventoryNumber fallback
+- old customer shape
+
+Do not redesign UI.
+Only make minimal type/field fallback fixes if necessary for rendering existing data.
+
+8. Generated client/type mismatch
+
+Check whether OpenAPI, generated types, and backend responses are aligned.
+
+If OpenAPI changed, generated files must be refreshed using the existing codegen command.
+
+============================================================
+PART B — Fix Root Cause Safely
+============================================================
+
+After diagnosis, apply only the smallest safe correction.
+
+Possible safe outcomes:
+
+1. If DB schema is not pushed:
+
+Do NOT blindly push yet.
+
+First add/run preflight checks from PART C.
+Then report that DB push is required.
+
+If the environment is clearly local/dev and project workflow expects db push, run the proper non-destructive schema push only after preflight passes.
+
+2. If DB is empty:
+
+Do NOT run destructive seed unless seed guard exists and ALLOW_DESTRUCTIVE_SEED=true.
+
+If seed is needed, first implement the seed guard from PART D.
+
+Then report exact command required to seed local/dev DB safely.
+
+Only run seed if environment is clearly local/dev and env guard is explicitly set.
+
+3. If API returns 500:
+
+Fix the smallest backend/schema/service mismatch.
+
+4. If API returns empty arrays:
+
+Confirm whether database is empty or filtering logic is wrong.
+
+5. If frontend render mismatch:
+
+Fix only minimal field usage/type import/fallback.
+
+No UI redesign.
+
+6. If OpenAPI/generated mismatch:
+
+Fix OpenAPI and rerun existing codegen.
+
+============================================================
+PART C — DB Preflight Safety Checks
+============================================================
+
+Create a safe preflight script or documented SQL checks before applying schema changes.
+
+Preferred: add a small script under scripts/src/db-preflight.ts if it fits existing project style.
+
+The preflight must check:
+
+1. Duplicate inventory numbers inside the same game:
+
+SELECT game_id, inventory_number, COUNT(*)
+FROM accounts
+GROUP BY game_id, inventory_number
+HAVING COUNT(*) > 1;
+
+If duplicates exist, report them and abort.
+
+2. Existing slot_customers rows that may not be compatible with the new status model.
+
+Check for missing/null status if applicable.
+
+3. Existing slot_customers rows where updated_at may be null if the column already exists.
+
+Do not mutate data silently.
+
+The script must be read-only.
+
+Add a package script if appropriate:
+
+pnpm --filter @workspace/scripts run db-preflight
+
+If DATABASE_URL is missing, fail clearly with a helpful message.
+
+============================================================
+PART D — Protect Destructive Seed Script
+============================================================
+
+Inspect:
+
+scripts/src/seed.ts
+
+If it truncates domain tables or can delete existing data, add a strong guard.
+
+Required behavior:
+
+If ALLOW_DESTRUCTIVE_SEED is not exactly "true", abort before TRUNCATE or destructive operations.
+
+Print a clear warning message explaining that the seed is destructive.
+
+Keep current seed behavior only when:
+
+ALLOW_DESTRUCTIVE_SEED=true
+
+Example:
+
+if (process.env.ALLOW_DESTRUCTIVE_SEED !== "true") {
+  throw new Error("Refusing to run destructive seed. Set ALLOW_DESTRUCTIVE_SEED=true only for local/dev databases.");
+}
+
+Do not remove seed data.
+Do not rewrite the whole seed file.
+Do not run the destructive seed automatically.
+
+============================================================
+PART E — Fix post-merge DB Push Command
+============================================================
+
+Inspect:
+
+scripts/post-merge.sh
+
+The DB package name is expected to be:
+
+@workspace/db
+
+If the script currently uses:
+
+pnpm --filter db push
+
+replace it with:
+
+pnpm --filter @workspace/db push
+
+Do not change unrelated workflow behavior.
+
+============================================================
+PART F — platformType Alignment
+============================================================
+
+platformType was added in Fix1.
+
+Keep the database column nullable for backward compatibility with existing rows.
+
+But for new Account creation, platformType should be required at validator/API level if it does not break existing compile/tests.
+
+Required:
+
+- Update createAccountSchema so new accounts include platformType.
+- Update OpenAPI CreateAccountRequest required list to include platformType.
+- Update seed AccountDef so platformType is populated.
+
+Use realistic mapping:
+
+- accounts with only PS5 slots: PS5_ONLY
+- accounts with PS4 and PS5 slots: PS4_PS5
+- if uncertain in seed, choose PS4_PS5 only when PS4 slots exist
+
+Do not implement slot auto-generation yet.
+
+============================================================
+PART G — OpenAPI Hygiene Fixes
+============================================================
+
+Inspect:
+
+lib/api-spec/openapi.yaml
+
+Fix duplicate YAML keys if present, especially duplicate lastName under AdminProfile.
+
+Ensure the OpenAPI contract documents all actual status codes used by routes.
+
+Specifically:
+
+PATCH /customers/{customerId}/status
+
+must document:
+
+- 200
+- 400
+- 404
+- 409 for TERMINAL_STATE
+
+If routes return 409 for disabled account/slot conflicts, make sure OpenAPI documents that.
+
+Do not rename operationIds unless necessary.
+
+After OpenAPI changes, run the existing codegen command.
+
+============================================================
+PART H — Keep Current CRUD Routes But Do Not Expand
+============================================================
+
+Phase 1.5-Fix1 may have added CRUD/write endpoints.
+
+Do NOT add more endpoints in this phase.
+
+Do NOT remove existing endpoints unless they are broken.
+
+Only make safety/hygiene corrections.
+
+Review current write routes for mismatch with OpenAPI and validators.
+
+Do not change UI behavior.
+
+============================================================
+PART I — Account Creation Race Safety
+============================================================
+
+If AccountRepository.nextInventoryNumber(gameId) + insert exists, it may race under concurrent requests.
+
+The composite unique index protects data integrity, but POST /accounts should not return an unhandled 500 on duplicate conflict.
+
+Add minimal error handling in POST /accounts:
+
+- If insert fails because of duplicate (gameId, inventoryNumber), return 409 with a clear code/message.
+- Do not implement complex retry logic unless very small and safe.
+- Document this as a future transaction/sequence improvement.
+
+Do not introduce new dependencies.
+
+============================================================
+PART J — Documentation Update
+============================================================
+
+Update:
+
+docs/INVENTORY_CORE.md
+
+Add a section:
+
+"Phase 1.5-Fix2 — Pre-DB Push Safety & Empty Data Diagnosis"
+
+Document:
+
+- root cause of empty data problem
+- API/DB/frontend diagnosis result
+- whether DB push is required
+- whether seed is required
+- post-merge command correction
+- DB preflight checks
+- destructive seed guard
+- platformType requirement for new accounts
+- OpenAPI hygiene fixes
+- account inventoryNumber race handling
+- remaining future risks
+
+============================================================
+PART K — Validation
+============================================================
+
+Inspect package.json scripts first.
+
+Run all available safe validation commands:
+
+- pnpm run typecheck
+- package-specific typechecks if needed
+- OpenAPI/codegen if OpenAPI changed
+- build only if safe and not requiring unavailable external services
+
+If a command fails, fix the smallest scoped issue.
+
+If DATABASE_URL is not available, do not run db push.
+Report that DB push was not executed.
+
+Do NOT run destructive seed unless:
+
+- ALLOW_DESTRUCTIVE_SEED=true
+- database is clearly local/dev
+- you explicitly state the risk
+
+============================================================
+OPTIONAL DB PUSH RULE
+============================================================
+
+You may run DB push only if all are true:
+
+1. The environment is clearly development/local/Replit dev.
+2. DATABASE_URL is configured.
+3. Preflight passes.
+4. No duplicate inventoryNumber conflict exists.
+5. No destructive seed is run.
+6. The command targets the correct package: @workspace/db.
+7. You report the command and result.
+
+If any of the above is unclear, do NOT run DB push.
+Instead report the exact command the user should run manually.
+
+============================================================
+FINAL REPORT REQUIRED
+============================================================
+
+At the end, provide a concise report:
+
+1. Root cause of empty data problem
+2. API endpoint results
+3. DB table existence and row counts
+4. Schema compatibility result
+5. Whether DB push was required/executed
+6. Whether seed was required/executed
+7. Files changed
+8. post-merge command status
+9. Preflight script/checks added
+10. Seed safety guard added
+11. platformType changes
+12. OpenAPI fixes
+13. Generated files updated
+14. Route safety fixes
+15. Frontend minimal fixes if any
+16. Validation commands run
+17. Any failures/warnings
+18. Remaining risks
+19. Confirmation that no unrelated modules were implemented
+
+============================================================
+SUCCESS CRITERIA
+============================================================
+
+This phase is successful only if:
+
+- The reason for empty Games/Accounts data is identified
+- The smallest safe fix is applied or exact manual command is provided
+- Multi-customer Slot rule remains intact
+- No only-one-active-customer rule is reintroduced
+- DB push command points to the correct package
+- Preflight duplicate check exists
+- Destructive seed is guarded
+- platformType is required for new accounts but DB remains backward-compatible
+- OpenAPI has no obvious duplicate-key hygiene issue
+- 409 terminal-state response is documented
+- Generated types are updated after OpenAPI changes
+- Existing UI compiles without redesign
+- Typecheck passes
+- No unrelated features are implemented
